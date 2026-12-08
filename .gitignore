@@ -1,0 +1,4 @@
+.vercel
+
+# Project exclude paths
+/__MACOSX/Trivia-App/frontend/node_modules/
