@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/SettingsContext';
 import { getCulturalVisual, GrecaDivider } from '../components/MexicanMotifs';
 import { Quetzalcoatl } from '../components/Quetzalcoatl';
+import { localizeQuiz } from '../i18n/contentTranslations';
 
 interface QuizzesPageProps {
   selectedArea?: CulturalArea | null;
@@ -28,6 +29,8 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({ selectedArea, onSelect
       .catch((err) => console.log('Error cargando quizzes:', err))
       .finally(() => setLoading(false));
   }, [filterArea]);
+
+  const localizedQuizzes = quizzes.map((q) => localizeQuiz(q, language));
 
   return (
     <div className="space-y-6 pb-20">
@@ -111,7 +114,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({ selectedArea, onSelect
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {quizzes
+          {localizedQuizzes
             .filter((quiz) => `${quiz.title} ${quiz.description} ${quiz.area}`.toLowerCase().includes(search.toLowerCase()))
             .map((quiz) => {
               const visual = !quiz.isAdminOnly ? getCulturalVisual(quiz.area, quiz.id, language) : null;

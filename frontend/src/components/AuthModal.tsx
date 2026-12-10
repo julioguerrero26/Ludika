@@ -1,13 +1,37 @@
+/**
+ * @file AuthModal.tsx
+ * Modal de autenticación de Ludika. Permite iniciar sesión o crear una cuenta
+ * mediante un formulario controlado que delega en el contexto de autenticación
+ * (`useAuth`). También ofrece accesos rápidos con las cuentas de demostración
+ * (alumno, maestro y administrador) sembradas en los datos de prueba.
+ * Todos los textos visibles se resuelven vía i18n (`useI18n`).
+ */
+
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/SettingsContext';
 import { X, Lock, Mail, User, ShieldCheck } from 'lucide-react';
 
+/**
+ * Propiedades públicas del componente {@link AuthModal}.
+ */
 interface AuthModalProps {
+  /** Indica si el modal está visible. Si es `false` el componente no renderiza nada. */
   isOpen: boolean;
+  /** Callback invocado al cerrar el modal o tras autenticarse correctamente. */
   onClose: () => void;
 }
 
+/**
+ * Modal de inicio de sesión / registro.
+ *
+ * Mantiene el estado local del formulario (modo registro, credenciales y datos
+ * de perfil), gestiona el estado de carga y muestra los errores devueltos por
+ * el backend. Al autenticar con éxito cierra el modal mediante `onClose`.
+ *
+ * @param props - Ver {@link AuthModalProps}.
+ * @returns El modal renderizado, o `null` cuando `isOpen` es `false`.
+ */
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const { login, register } = useAuth();
   const { t } = useI18n();
@@ -22,6 +46,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
   if (!isOpen) return null;
 
+  /**
+   * Maneja el envío del formulario. Limpia errores previos, activa el estado
+   * de carga y llama a `register` o `login` según el modo actual. En caso de
+   * fallo guarda el mensaje de error (o el texto i18n genérico) y siempre
+   * desactiva la carga al finalizar.
+   *
+   * @param e - Evento de envío del formulario.
+   */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -41,6 +73,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
+  /**
+   * Inicia sesión con una de las cuentas de demostración usando la contraseña
+   * compartida `Admin1234!`. Reutiliza el mismo flujo de carga/errores que el
+   * formulario principal y cierra el modal si el login tiene éxito.
+   *
+   * @param demoEmail - Correo de la cuenta de prueba a utilizar.
+   */
   const quickLogin = async (demoEmail: string) => {
     setError(null);
     setIsLoading(true);

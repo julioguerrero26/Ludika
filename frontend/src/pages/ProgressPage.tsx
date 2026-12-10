@@ -6,10 +6,11 @@ import { useI18n } from '../context/SettingsContext';
 import { Trophy, Flame, Award, BookOpen, CheckCircle, Medal } from 'lucide-react';
 import { Quetzalcoatl } from '../components/Quetzalcoatl';
 import { GrecaDivider } from '../components/MexicanMotifs';
+import { localizeProgress } from '../i18n/contentTranslations';
 
 export const ProgressPage: React.FC = () => {
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [progress, setProgress] = useState<UserProgress | null>(null);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,6 +28,8 @@ export const ProgressPage: React.FC = () => {
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const localizedProgress = progress ? localizeProgress(progress, language) : null;
 
   return (
     <div className="space-y-8 pb-20">
@@ -129,9 +132,9 @@ export const ProgressPage: React.FC = () => {
           </p>
         </div>
 
-        {progress?.badges && progress.badges.length > 0 ? (
+        {localizedProgress?.badges && localizedProgress.badges.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            {progress.badges.map((ub: any) => (
+            {localizedProgress.badges.map((ub: any) => (
               <div
                 key={ub.id || ub.badge.id}
                 className="p-4 rounded-2xl bg-gradient-to-b from-ludika-soft to-white border-2 border-ludika-line text-center"

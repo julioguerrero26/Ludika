@@ -4,10 +4,15 @@
 // Roles: alumno | maestro | administrador
 // ============================================================
 
+/// Generador del cliente Prisma para TypeScript/JavaScript.
+/// Produce `@prisma/client`, que consume el backend NestJS.
 generator client {
   provider = "prisma-client-js"
 }
 
+/// Conexión a la base de datos PostgreSQL.
+/// La cadena de conexión se lee de la variable de entorno DATABASE_URL
+/// (definida en backend/.env y en docker-compose.yml).
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -15,29 +20,34 @@ datasource db {
 
 // ── Enums ────────────────────────────────────────────────
 
+/// Roles disponibles para el control de acceso de los usuarios.
 enum Role {
-  alumno
-  maestro
-  administrador
+  alumno        // Estudiante: consume lecciones y trivias públicas
+  maestro       // Docente: puede crear cuestionarios
+  administrador // Acceso total, incluidos módulos exclusivos (isAdminOnly)
 }
 
+/// Áreas culturales/temáticas que clasifican categorías,
+/// lecciones, actividades y cuestionarios.
 enum CulturalArea {
-  historia
-  tradiciones
-  gastronomia
-  arte
-  programacion
-  ingles
-  teologia
-  medicina
+  historia      // Historia de México
+  tradiciones   // Tradiciones y festividades
+  gastronomia   // Cocina y patrimonio culinario
+  arte          // Arte, muralismo y artesanías
+  programacion  // Módulo exclusivo Admin: software y algoritmos
+  ingles        // Módulo exclusivo Admin: inglés avanzado
+  teologia      // Módulo exclusivo Admin: teología e historia religiosa
+  medicina      // Módulo exclusivo Admin: medicina y salud
 }
 
+/// Tipo de contenido educativo que representa una actividad.
 enum ActivityType {
   lectura      // Lección/lectura de contenido
   cuestionario // Quiz con preguntas y opciones
   actividad    // Actividad interactiva general
 }
 
+/// Nivel de dificultad pedagógica de una lección, actividad o quiz.
 enum DifficultyLevel {
   basico
   intermedio
@@ -46,259 +56,435 @@ enum DifficultyLevel {
 
 // ── Modelo: Usuario ──────────────────────────────────────
 
+/// Usuario de la plataforma. Participa como alumno, maestro o administrador
+/// y concentra su progreso, resultados e insignias.
 model User {
+  /// Identificador único (UUID autogenerado).
   id           String   @id @default(uuid())
+  /// Correo electrónico, único por cuenta.
   email        String   @unique
+  /// Nombre de usuario para inicio de sesión, único.
   username     String   @unique
+  /// Contraseña almacenada como hash bcrypt (nunca en texto plano).
   password     String
+  /// Nombre(s) de pila.
   firstName    String
+  /// Apellido(s).
   lastName     String
+  /// Rol del usuario; por defecto es alumno.
   role         Role     @default(alumno)
+  /// Indica si la cuenta está activa y puede iniciar sesión.
   isActive     Boolean  @default(true)
+  /// URL opcional de la imagen de perfil.
   avatarUrl    String?
+  /// Fecha de creación del registro.
   createdAt    DateTime @default(now())
+  /// Fecha de última actualización (gestionada por Prisma).
   updatedAt    DateTime @updatedAt
 
   // Relaciones
+  /// Progreso de gamificación (relación 1 a 1 opcional).
   progress     Progress?
+  /// Resultados de los intentos realizados por el usuario.
   results      Result[]
+  /// Cuestionarios creados por este usuario (maestro/admin crea quizzes).
   quizzes      Quiz[]       @relation("QuizCreatedBy")  // maestro/admin crea quizzes
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("users")
 }
 
 // ── Modelo: Categoría Cultural ───────────────────────────
 
+/// Categoría temática que agrupa lecciones, actividades y cuestionarios.
+/// Puede marcarse como exclusiva de administradores.
 model Category {
+  /// Identificador único (UUID autogenerado).
   id          String       @id @default(uuid())
+  /// Nombre visible de la categoría, único.
   name        String       @unique
+  /// Área cultural a la que pertenece.
   area        CulturalArea
+  /// Descripción mostrada al usuario.
   description String
+  /// URL opcional de la imagen representativa.
   imageUrl    String?
+  /// Indica si la categoría está visible/activa.
   isActive    Boolean      @default(true)
+  /// Si es `true`, solo los administradores pueden verla.
   isAdminOnly Boolean      @default(false)
+  /// Fecha de creación del registro.
   createdAt   DateTime     @default(now())
+  /// Fecha de última actualización (gestionada por Prisma).
   updatedAt   DateTime     @updatedAt
 
   // Relaciones
+  /// Lecciones contenidas en la categoría.
   lessons     Lesson[]
+  /// Actividades contenidas en la categoría.
   activities  Activity[]
+  /// Cuestionarios contenidos en la categoría.
   quizzes     Quiz[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("categories")
 }
 
 // ── Modelo: Lección (contenido cultural) ─────────────────
 
+/// Lección de contenido cultural, escrita en Markdown y asociada a una categoría.
 model Lesson {
+  /// Identificador único (UUID autogenerado; el seed usa IDs legibles).
   id          String       @id @default(uuid())
+  /// Título de la lección.
   title       String
+  /// Contenido de la lección en Markdown (columna TEXT).
   content     String       @db.Text
+  /// Resumen corto opcional para listados.
   summary     String?
+  /// URL opcional de la imagen de portada.
   imageUrl    String?
+  /// URL opcional de un video complementario.
   videoUrl    String?
+  /// Área cultural de la lección.
   area        CulturalArea
+  /// Nivel de dificultad; por defecto básico.
   difficulty  DifficultyLevel @default(basico)
+  /// Indica si la lección ya es visible para los alumnos.
   isPublished Boolean      @default(false)
+  /// Si es `true`, solo administradores pueden verla.
   isAdminOnly Boolean      @default(false)
+  /// Orden de aparición dentro de la categoría.
   orderIndex  Int          @default(0)
+  /// Marca de archivado lógico (no se elimina físicamente).
   archived    Boolean      @default(false)
+  /// Fecha de creación del registro.
   createdAt   DateTime     @default(now())
+  /// Fecha de última actualización (gestionada por Prisma).
   updatedAt   DateTime     @updatedAt
 
   // Relaciones
+  /// Clave foránea a la categoría contenedora.
   categoryId  String
+  /// Categoría contenedora; se elimina en cascada con la categoría.
   category    Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  /// Actividades vinculadas a esta lección.
   activities  Activity[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("lessons")
 }
 
 // ── Modelo: Actividad Educativa ───────────────────────────
 
+/// Actividad educativa interactiva que puede o no depender de una lección.
 model Activity {
+  /// Identificador único (UUID autogenerado).
   id           String       @id @default(uuid())
+  /// Título de la actividad.
   title        String
+  /// Descripción breve de la actividad.
   description  String
+  /// Instrucciones detalladas (columna TEXT).
   instructions String       @db.Text
+  /// Tipo de actividad; por defecto "actividad".
   type         ActivityType @default(actividad)
+  /// Área cultural de la actividad.
   area         CulturalArea
+  /// Nivel de dificultad; por defecto básico.
   difficulty   DifficultyLevel @default(basico)
+  /// Puntaje máximo posible.
   maxScore     Int          @default(100)
+  /// Indica si la actividad ya es visible.
   isPublished  Boolean      @default(false)
+  /// Fecha de creación del registro.
   createdAt    DateTime     @default(now())
+  /// Fecha de última actualización (gestionada por Prisma).
   updatedAt    DateTime     @updatedAt
 
   // Relaciones
+  /// Clave foránea a la categoría contenedora.
   categoryId   String
+  /// Categoría contenedora; se elimina en cascada con la categoría.
   category     Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  /// Clave foránea opcional a una lección asociada.
   lessonId     String?
+  /// Lección asociada (opcional).
   lesson       Lesson?      @relation(fields: [lessonId], references: [id])
+  /// Resultados obtenidos en esta actividad.
   results      Result[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("activities")
 }
 
 // ── Modelo: Cuestionario (Quiz) ───────────────────────────
 
+/// Cuestionario/trivia con preguntas de opción múltiple.
 model Quiz {
+  /// Identificador único (UUID autogenerado; el seed usa IDs legibles).
   id           String       @id @default(uuid())
+  /// Título del cuestionario.
   title        String
+  /// Descripción del cuestionario.
   description  String
+  /// Área cultural del cuestionario.
   area         CulturalArea
+  /// Nivel de dificultad; por defecto básico.
   difficulty   DifficultyLevel @default(basico)
+  /// Límite de tiempo en minutos; null = sin límite.
   timeLimit    Int?         // en minutos, null = sin límite
+  /// Porcentaje mínimo de aciertos para aprobar.
   passingScore Int          @default(60) // porcentaje mínimo para aprobar
+  /// Indica si el cuestionario ya es visible.
   isPublished  Boolean      @default(false)
+  /// Si es `true`, solo administradores pueden verlo.
   isAdminOnly  Boolean      @default(false)
+  /// Fecha de creación del registro.
   createdAt    DateTime     @default(now())
+  /// Fecha de última actualización (gestionada por Prisma).
   updatedAt    DateTime     @updatedAt
 
   // Relaciones
+  /// Clave foránea a la categoría contenedora.
   categoryId   String
+  /// Categoría contenedora; se elimina en cascada con la categoría.
   category     Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  /// Clave foránea al usuario que creó el cuestionario.
   createdById  String
+  /// Usuario creador (maestro/administrador).
   createdBy    User         @relation("QuizCreatedBy", fields: [createdById], references: [id])
+  /// Preguntas que componen el cuestionario.
   questions    Question[]
+  /// Resultados de los intentos sobre este cuestionario.
   results      Result[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("quizzes")
 }
 
 // ── Modelo: Pregunta ──────────────────────────────────────
 
+/// Pregunta de un cuestionario, con opciones de respuesta y explicación.
 model Question {
+  /// Identificador único (UUID autogenerado).
   id           String   @id @default(uuid())
+  /// Enunciado de la pregunta (columna TEXT).
   text         String   @db.Text
+  /// URL opcional de una imagen de apoyo.
   imageUrl     String?
+  /// Retroalimentación mostrada al responder (columna TEXT).
   explanation  String?  @db.Text // retroalimentación al responder
+  /// Orden de la pregunta dentro del cuestionario.
   orderIndex   Int      @default(0)
+  /// Puntos otorgados por acertar la pregunta.
   points       Int      @default(10)
+  /// Fecha de creación del registro.
   createdAt    DateTime @default(now())
+  /// Fecha de última actualización (gestionada por Prisma).
   updatedAt    DateTime @updatedAt
 
   // Relaciones
+  /// Clave foránea al cuestionario contenedor.
   quizId       String
+  /// Cuestionario contenedor; se elimina en cascada con el quiz.
   quiz         Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  /// Opciones de respuesta disponibles.
   options      Answer[]
+  /// Respuestas de usuarios a esta pregunta.
   userAnswers  UserAnswer[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("questions")
 }
 
 // ── Modelo: Opción de Respuesta ───────────────────────────
 
+/// Opción de respuesta de una pregunta (una o varias pueden ser correctas).
 model Answer {
+  /// Identificador único (UUID autogenerado).
   id          String   @id @default(uuid())
+  /// Texto de la opción.
   text        String
+  /// Indica si esta opción es la respuesta correcta.
   isCorrect   Boolean  @default(false)
+  /// Orden de la opción dentro de la pregunta.
   orderIndex  Int      @default(0)
+  /// Fecha de creación del registro.
   createdAt   DateTime @default(now())
 
   // Relaciones
+  /// Clave foránea a la pregunta contenedora.
   questionId  String
+  /// Pregunta contenedora; se elimina en cascada con la pregunta.
   question    Question   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  /// Respuestas de usuarios que eligieron esta opción.
   userAnswers UserAnswer[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("answers")
 }
 
 // ── Modelo: Resultado (actividad o quiz) ─────────────────
 
+/// Resultado de un intento del usuario sobre un cuestionario o una actividad.
+/// Puede referenciar un quiz, una actividad o ambos (los campos son opcionales).
 model Result {
+  /// Identificador único (UUID autogenerado).
   id              String   @id @default(uuid())
+  /// Puntaje obtenido en el intento.
   score           Int      // puntaje obtenido
+  /// Puntaje máximo posible del intento.
   maxScore        Int      // puntaje máximo posible
+  /// Porcentaje de aciertos.
   percentage      Float    // porcentaje de aciertos
+  /// Número de respuestas correctas.
   correctAnswers  Int      @default(0)
+  /// Número de respuestas incorrectas.
   wrongAnswers    Int      @default(0)
+  /// Tiempo empleado en segundos (opcional).
   timeTaken       Int?     // segundos que tardó
+  /// Indica si el intento aprobó (según passingScore).
   passed          Boolean  @default(false)
+  /// Fecha de finalización del intento.
   completedAt     DateTime @default(now())
+  /// Fecha de creación del registro.
   createdAt       DateTime @default(now())
 
   // Relaciones
+  /// Clave foránea al usuario que realizó el intento.
   userId          String
+  /// Usuario autor del resultado; se elimina en cascada con el usuario.
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Clave foránea opcional al cuestionario evaluado.
   quizId          String?
+  /// Cuestionario evaluado (opcional).
   quiz            Quiz?    @relation(fields: [quizId], references: [id])
+  /// Clave foránea opcional a la actividad evaluada.
   activityId      String?
+  /// Actividad evaluada (opcional).
   activity        Activity? @relation(fields: [activityId], references: [id])
+  /// Respuestas individuales registradas en este intento.
   userAnswers     UserAnswer[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("results")
 }
 
 // ── Modelo: Respuesta del usuario en un intento ──────────
 
+/// Respuesta concreta que el usuario eligió para una pregunta dentro de un intento.
 model UserAnswer {
+  /// Identificador único (UUID autogenerado).
   id          String   @id @default(uuid())
+  /// Indica si la respuesta elegida fue correcta.
   isCorrect   Boolean
+  /// Fecha de creación del registro.
   createdAt   DateTime @default(now())
 
   // Relaciones
+  /// Clave foránea al resultado/intento contenedor.
   resultId    String
+  /// Resultado contenedor; se elimina en cascada con el resultado.
   result      Result   @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  /// Clave foránea a la pregunta respondida.
   questionId  String
+  /// Pregunta respondida.
   question    Question @relation(fields: [questionId], references: [id])
+  /// Clave foránea a la opción seleccionada.
   answerId    String
+  /// Opción seleccionada por el usuario.
   answer      Answer   @relation(fields: [answerId], references: [id])
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("user_answers")
 }
 
 // ── Modelo: Progreso del Usuario (gamificación) ───────────
 
+/// Progreso acumulado de gamificación de un usuario (relación 1 a 1).
 model Progress {
+  /// Identificador único (UUID autogenerado).
   id              String   @id @default(uuid())
+  /// Puntos totales acumulados.
   totalPoints     Int      @default(0)
+  /// Nivel actual del usuario.
   currentLevel    Int      @default(1)
+  /// Racha actual de días consecutivos.
   currentStreak   Int      @default(0)  // racha de días
+  /// Racha más larga alcanzada.
   longestStreak   Int      @default(0)
+  /// Número de lecciones leídas.
   lessonsRead     Int      @default(0)
+  /// Número de cuestionarios completados.
   quizzesCompleted Int     @default(0)
+  /// Número de actividades realizadas.
   activitiesDone  Int      @default(0)
+  /// Fecha de la última actividad registrada (opcional).
   lastActivityAt  DateTime?
+  /// Fecha de última actualización (gestionada por Prisma).
   updatedAt       DateTime @updatedAt
 
   // Relaciones
+  /// Clave foránea única al usuario (1 a 1).
   userId          String   @unique
+  /// Usuario propietario; se elimina en cascada con el usuario.
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Insignias obtenidas por el usuario.
   badges          UserBadge[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("progress")
 }
 
 // ── Modelo: Insignia (Badge) ──────────────────────────────
 
+/// Insignia/logro que puede otorgarse a los usuarios por cumplir condiciones.
 model Badge {
+  /// Identificador único (UUID autogenerado).
   id          String   @id @default(uuid())
+  /// Nombre de la insignia, único.
   name        String   @unique
+  /// Descripción de la insignia.
   description String
+  /// URL opcional de la imagen de la insignia.
   imageUrl    String?
+  /// Descripción textual de la condición para obtenerla.
   condition   String   // descripción de la condición para obtenerla
+  /// Puntos que otorga al obtenerse.
   pointsReward Int     @default(0)
+  /// Fecha de creación del registro.
   createdAt   DateTime @default(now())
 
   // Relaciones
+  /// Asignaciones de esta insignia a usuarios.
   userBadges  UserBadge[]
 
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("badges")
 }
 
 // ── Modelo: Insignia asignada al usuario ─────────────────
 
+/// Tabla puente que registra qué insignias ha obtenido cada progreso de usuario.
 model UserBadge {
+  /// Identificador único (UUID autogenerado).
   id          String   @id @default(uuid())
+  /// Fecha en que se obtuvo la insignia.
   earnedAt    DateTime @default(now())
 
   // Relaciones
+  /// Clave foránea al progreso del usuario.
   progressId  String
+  /// Progreso del usuario; se elimina en cascada con el progreso.
   progress    Progress @relation(fields: [progressId], references: [id], onDelete: Cascade)
+  /// Clave foránea a la insignia.
   badgeId     String
+  /// Insignia otorgada.
   badge       Badge    @relation(fields: [badgeId], references: [id])
 
+  /// Restricción: un usuario no puede obtener la misma insignia dos veces.
   @@unique([progressId, badgeId])
+  /// Nombre físico de la tabla en PostgreSQL.
   @@map("user_badges")
 }
-

@@ -87,6 +87,14 @@ export interface Quiz {
   };
 }
 
+export interface CheckAnswerResponse {
+  questionId: string;
+  selectedAnswerId: string;
+  isCorrect: boolean;
+  correctAnswerId: string | null;
+  explanation?: string | null;
+}
+
 export interface SubmitQuizPayload {
   answers: {
     questionId: string;

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
-import { Quiz, SubmitQuizResponse } from '../types';
+import { CheckAnswerResponse, Quiz, SubmitQuizResponse } from '../types';
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/SettingsContext';
 import { Quetzalcoatl } from '../components/Quetzalcoatl';
 import { getCulturalVisual } from '../components/MexicanMotifs';
+import { localizeQuiz, localizeSubmitQuizResponse } from '../i18n/contentTranslations';
 
 interface QuizPlayPageProps {
   quizId: string;
@@ -75,6 +76,8 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
   const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(() => readQuizProgress(progressKey)?.currentIndex || 0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>(() => readQuizProgress(progressKey)?.selectedAnswers || {});
+  const [answerFeedback, setAnswerFeedback] = useState<Record<string, CheckAnswerResponse>>(() => readQuizProgress(progressKey)?.answerFeedback || {});
+  const [checkingQuestionId, setCheckingQuestionId] = useState<string | null>(null);
   const [result, setResult] = useState<SubmitQuizResponse | null>(null);
   const [showReview, setShowReview] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -106,8 +109,8 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
       localStorage.removeItem(progressKey);
       return;
     }
-    if (quiz) localStorage.setItem(progressKey, JSON.stringify({ quizId, currentIndex, selectedAnswers }));
-  }, [quiz, quizId, currentIndex, selectedAnswers, result, progressKey]);
+    if (quiz) localStorage.setItem(progressKey, JSON.stringify({ quizId, currentIndex, selectedAnswers, answerFeedback }));
+  }, [quiz, quizId, currentIndex, selectedAnswers, answerFeedback, result, progressKey]);
 
   const stopSpeaking = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -123,7 +126,7 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
 
     window.speechSynthesis.cancel();
 
-    const isEnglish = quiz?.area === 'ingles';
+    const isEnglish = language === 'en' || quiz?.area === 'ingles';
     const lang = isEnglish ? 'en-US' : 'es-MX';
 
     const optionsText = (targetQuestion.options || [])
@@ -210,18 +213,51 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
     );
   }
 
-  const questions = quiz.questions || [];
+  const localizedQuiz = localizeQuiz(quiz, language);
+  const localizedResult = result ? localizeSubmitQuizResponse(result, language) : null;
+  const questions = localizedQuiz.questions || [];
   const currentQuestion = questions[currentIndex];
   const hasSelectedCurrent = currentQuestion ? Boolean(selectedAnswers[currentQuestion.id]) : false;
-  const visual = !quiz.isAdminOnly ? getCulturalVisual(quiz.area, quiz.id, language) : null;
+  const visual = !localizedQuiz.isAdminOnly ? getCulturalVisual(localizedQuiz.area, localizedQuiz.id, language) : null;
 
-  const handleSelectOption = (questionId: string, answerId: string) => {
-    if (result) return;
+  const handleSelectOption = async (questionId: string, answerId: string) => {
+    if (result || answerFeedback[questionId] || checkingQuestionId === questionId) return;
+
     setSelectedAnswers((prev) => ({
       ...prev,
       [questionId]: answerId,
     }));
     triggerMascotHop();
+
+    const targetQuestion = questions.find((q) => q.id === questionId);
+    const hasInlineAnswers = targetQuestion?.options?.some((o) => typeof o.isCorrect === 'boolean');
+
+    if (hasInlineAnswers && targetQuestion) {
+      const selectedOpt = targetQuestion.options.find((o) => o.id === answerId);
+      const correctOpt = targetQuestion.options.find((o) => o.isCorrect);
+      setAnswerFeedback((prev) => ({
+        ...prev,
+        [questionId]: {
+          questionId,
+          selectedAnswerId: answerId,
+          isCorrect: Boolean(selectedOpt?.isCorrect),
+          correctAnswerId: correctOpt?.id ?? null,
+          explanation: targetQuestion.explanation ?? null,
+        },
+      }));
+      return;
+    }
+
+    setCheckingQuestionId(questionId);
+    try {
+      const feedback = await api.checkQuizAnswer(quizId, questionId, answerId);
+      setAnswerFeedback((prev) => ({
+        ...prev,
+        [questionId]: feedback,
+      }));
+    } finally {
+      setCheckingQuestionId((prev) => (prev === questionId ? null : prev));
+    }
   };
 
   const handleSubmit = async () => {
@@ -256,9 +292,9 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
   };
 
   // ── Vista de Resultados Calificados ───────────────────────
-  if (result) {
-    const { summary } = result;
-    const reviewItems = result.review ?? [];
+  if (localizedResult) {
+    const { summary } = localizedResult;
+    const reviewItems = localizedResult.review ?? [];
     const wrongReviewItems = reviewItems.filter((item) => !item.isCorrect);
 
     return (
@@ -282,7 +318,7 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
             {summary.passed ? t('quiz.result.passed') : t('quiz.result.failed')}
           </span>
 
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">{quiz.title}</h2>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-display">{localizedQuiz.title}</h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {summary.passed
               ? t('quiz.result.passedDesc')
@@ -329,6 +365,7 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
               onClick={() => {
                 setResult(null);
                 setSelectedAnswers({});
+                setAnswerFeedback({});
                 setCurrentIndex(0);
                 setShowReview(false);
               }}
@@ -472,7 +509,15 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
         <div className="flex items-center gap-3">
           <Quetzalcoatl
             className="w-14 shrink-0"
-            mood={hasSelectedCurrent ? 'happy' : 'curious'}
+            mood={
+              currentQuestion && answerFeedback[currentQuestion.id]
+                ? answerFeedback[currentQuestion.id].isCorrect
+                  ? 'excited'
+                  : 'encouraging'
+                : hasSelectedCurrent
+                  ? 'happy'
+                  : 'curious'
+            }
             isHopping={mascotHop}
             isSpeaking={isSpeaking}
             onClick={triggerMascotHop}
@@ -482,9 +527,25 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
             <span className="block text-[10px] font-bold uppercase tracking-wider text-ludika-mauve">
               {t('quiz.companionTag')}
             </span>
-            <p className="text-xs font-semibold text-ludika-night">
-              {hasSelectedCurrent ? t(CHEER_KEYS[cheerIdx]) : t('quiz.chooseAnswer')}
-            </p>
+            {currentQuestion && answerFeedback[currentQuestion.id] ? (
+              <p
+                className={`text-xs font-bold ${
+                  answerFeedback[currentQuestion.id].isCorrect ? 'text-emerald-700' : 'text-red-700'
+                }`}
+              >
+                {answerFeedback[currentQuestion.id].isCorrect
+                  ? t('quiz.feedback.correct')
+                  : t('quiz.feedback.incorrect')}
+              </p>
+            ) : currentQuestion && checkingQuestionId === currentQuestion.id ? (
+              <p className="text-xs font-semibold text-ludika-primary">
+                {t('quiz.feedback.checking')}
+              </p>
+            ) : (
+              <p className="text-xs font-semibold text-ludika-night">
+                {hasSelectedCurrent ? t(CHEER_KEYS[cheerIdx]) : t('quiz.chooseAnswer')}
+              </p>
+            )}
           </div>
         </div>
         {visual && (
@@ -551,39 +612,64 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
 
           <div className="space-y-3 pt-2">
             {currentQuestion.options.map((option, optIdx) => {
+              const feedback = answerFeedback[currentQuestion.id];
               const isSelected = selectedAnswers[currentQuestion.id] === option.id;
+              const isChecking = checkingQuestionId === currentQuestion.id;
+              const isAnswered = Boolean(feedback);
+              const isCorrectOption = feedback?.correctAnswerId === option.id;
+              const showGreen =
+                isAnswered && ((isSelected && feedback.isCorrect) || (!feedback.isCorrect && isCorrectOption));
+              const showRed = isAnswered && isSelected && !feedback.isCorrect;
               const letter = String.fromCharCode(65 + optIdx);
+
+              const buttonClass = showGreen
+                ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-sm cursor-default'
+                : showRed
+                  ? 'bg-red-50 border-red-500 text-red-900 shadow-sm cursor-default'
+                  : isAnswered
+                    ? 'border-slate-200 bg-slate-50/60 text-slate-400 cursor-default'
+                    : isSelected
+                      ? 'bg-ludika-soft border-ludika-primary text-ludika-night shadow-sm'
+                      : 'border-slate-200 hover:border-ludika-mauve hover:bg-slate-50 text-slate-700';
+
+              const badgeClass = showGreen
+                ? 'bg-emerald-600 text-white'
+                : showRed
+                  ? 'bg-red-600 text-white'
+                  : isSelected && !isAnswered
+                    ? 'bg-ludika-primary text-white'
+                    : 'bg-slate-100 text-slate-600 border border-slate-200';
 
               return (
                 <button
                   key={option.id}
+                  type="button"
+                  disabled={isAnswered || isChecking}
                   onClick={() => handleSelectOption(currentQuestion.id, option.id)}
-                  className={`w-full text-left p-4 rounded-2xl border-2 text-sm font-semibold transition-all flex items-center justify-between ${
-                    isSelected
-                      ? 'bg-ludika-soft border-ludika-primary text-ludika-night shadow-sm'
-                      : 'border-slate-200 hover:border-ludika-mauve hover:bg-slate-50 text-slate-700'
-                  }`}
+                  className={`w-full text-left p-4 rounded-2xl border-2 text-sm font-semibold transition-all flex items-center justify-between ${buttonClass}`}
                 >
                   <div className="flex items-center gap-3">
                     <span
-                      className={`w-7 h-7 rounded-xl text-xs font-extrabold flex items-center justify-center transition-colors ${
-                        isSelected
-                          ? 'bg-ludika-primary text-white'
-                          : 'bg-slate-100 text-slate-600 border border-slate-200'
-                      }`}
+                      className={`w-7 h-7 rounded-xl text-xs font-extrabold flex items-center justify-center transition-colors ${badgeClass}`}
                     >
                       {letter}
                     </span>
                     <span className="text-xs sm:text-sm">{option.text}</span>
                   </div>
 
-                  <div
-                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                      isSelected ? 'border-ludika-primary bg-ludika-primary' : 'border-slate-300'
-                    }`}
-                  >
-                    {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </div>
+                  {showGreen ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  ) : showRed ? (
+                    <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+                  ) : (
+                    <div
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                        isSelected ? 'border-ludika-primary bg-ludika-primary' : 'border-slate-300'
+                      }`}
+                    >
+                      {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                    </div>
+                  )}
                 </button>
               );
             })}
@@ -625,7 +711,11 @@ export const QuizPlayPage: React.FC<QuizPlayPageProps> = ({ quizId, onBack, onOp
   );
 };
 
-function readQuizProgress(key: string): { currentIndex: number; selectedAnswers: Record<string, string> } | null {
+function readQuizProgress(key: string): {
+  currentIndex: number;
+  selectedAnswers: Record<string, string>;
+  answerFeedback?: Record<string, CheckAnswerResponse>;
+} | null {
   try {
     const value = localStorage.getItem(key);
     return value ? JSON.parse(value) : null;

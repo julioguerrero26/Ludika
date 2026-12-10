@@ -3,7 +3,7 @@ import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
-import { UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 
 describe('AuthService', () => {
@@ -82,6 +82,23 @@ describe('AuthService', () => {
       expect(user.email).toBe('test@triviaapp.com');
       expect((user as any).password).toBeUndefined();
     });
+
+    it('debe arrojar UnauthorizedException si la contraseña no coincide con el hash', async () => {
+      const hashedPassword = await bcrypt.hash('Password123!', 10);
+
+      prismaService.user.findUnique.mockResolvedValue({
+        id: 'user-uuid-1',
+        email: 'test@triviaapp.com',
+        username: 'testuser',
+        password: hashedPassword,
+        isActive: true,
+        role: 'alumno',
+      });
+
+      await expect(
+        authService.validateUser('test@triviaapp.com', 'WrongPass!'),
+      ).rejects.toThrow(UnauthorizedException);
+    });
   });
 
   describe('login', () => {
@@ -101,6 +118,30 @@ describe('AuthService', () => {
       expect(result).toHaveProperty('accessToken', 'mocked_jwt_token');
       expect(result).toHaveProperty('user');
       expect(result.user.email).toBe('alumno@triviaapp.com');
+      expect(jwtService.sign).toHaveBeenCalledWith({
+        sub: 'uuid-123',
+        email: 'alumno@triviaapp.com',
+        role: 'alumno',
+      });
+    });
+  });
+
+  describe('register', () => {
+    it('debe detectar correo duplicado y lanzar BadRequestException', async () => {
+      prismaService.user.findUnique.mockResolvedValue({
+        id: 'user-existing',
+        email: 'test@triviaapp.com',
+      });
+
+      await expect(
+        authService.register({
+          email: 'test@triviaapp.com',
+          username: 'nuevo_usuario',
+          password: 'Password123!',
+          firstName: 'Nuevo',
+          lastName: 'Usuario',
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

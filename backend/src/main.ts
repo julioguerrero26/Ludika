@@ -1,11 +1,31 @@
 // src/main.ts — Punto de entrada de la aplicación
 
+/**
+ * @file Punto de entrada del backend de Ludika.
+ *
+ * Crea la instancia de NestJS, registra el filtro global de excepciones,
+ * configura el prefijo de API (`/api/v1`), CORS, la validación global de DTOs
+ * y la documentación Swagger en `/api/docs`, y finalmente arranca el servidor
+ * HTTP en el puerto configurado.
+ */
+
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 
+/**
+ * Inicializa y arranca la aplicación NestJS.
+ *
+ * Configura, en este orden: el filtro global de excepciones, el prefijo
+ * global `api/v1`, CORS para el frontend, la `ValidationPipe` global con
+ * `whitelist`, `forbidNonWhitelisted` y transformación implícita de tipos,
+ * y el documento Swagger. Después escucha en `process.env.PORT` (o `3000`).
+ *
+ * @returns {Promise<void>} Promesa que se resuelve cuando el servidor está escuchando.
+ * @throws Propaga cualquier error de inicialización de NestJS o de `app.listen`.
+ */
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 

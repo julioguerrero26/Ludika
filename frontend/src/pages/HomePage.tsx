@@ -1,3 +1,13 @@
+/**
+ * @file HomePage.tsx
+ * Página de inicio. Presenta el hero con Quetzalcóatl, un reto recomendado
+ * (o el último quiz en curso), las cuatro áreas culturales principales y una
+ * galería visual interactiva de México.
+ *
+ * Flujo de navegación: recibe callbacks del contenedor (`App`) para abrir un
+ * área (`onSelectArea` → pestaña quizzes), cambiar de pestaña (`onNavigate`)
+ * y entrar a un quiz (`onSelectQuiz` → pantalla de juego).
+ */
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
 import { CulturalArea, Quiz } from '../types';
@@ -5,6 +15,7 @@ import { Landmark, Sparkles, Utensils, Palette, ArrowRight, MapPin, Camera, X } 
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/SettingsContext';
 import { InteractiveQuetzalcoatlHero, Quetzalcoatl } from '../components/Quetzalcoatl';
+import { localizeQuiz } from '../i18n/contentTranslations';
 import {
   PapelPicadoBanner,
   GrecaDivider,
@@ -12,12 +23,22 @@ import {
   MEXICO_GALLERY_HIGHLIGHTS,
 } from '../components/MexicanMotifs';
 
+/**
+ * Props de {@link HomePage}.
+ */
 interface HomePageProps {
+  /** Abre el listado de quizzes filtrado por el área cultural indicada. */
   onSelectArea: (area: CulturalArea) => void;
+  /** Cambia la pestaña activa de la aplicación (p. ej. 'quizzes' o 'lessons'). */
   onNavigate: (tab: string) => void;
+  /** Inicia la partida de un quiz concreto por su id. */
   onSelectQuiz: (quizId: string) => void;
 }
 
+/**
+ * Metadatos visuales de cada área cultural principal: claves de traducción
+ * para título/descripción y el icono de lucide-react asociado.
+ */
 const AREA_META: Record<
   Extract<CulturalArea, 'historia' | 'tradiciones' | 'gastronomia' | 'arte'>,
   { titleKey: string; icon: any; descKey: string }
@@ -44,19 +65,39 @@ const AREA_META: Record<
   },
 };
 
+/**
+ * Elemento de galería: datos base de `MEXICO_GALLERY_HIGHLIGHTS` enriquecidos
+ * con los textos ya traducidos que se muestran en la postal y el visor.
+ */
 type GalleryItem = (typeof MEXICO_GALLERY_HIGHLIGHTS)[number] & {
   title: string;
   subtitle: string;
   region: string;
 };
 
+/**
+ * Página de inicio de Ludika.
+ *
+ * Carga un quiz destacado (preferentemente el que el usuario dejó a medias,
+ * leído de `localStorage`) y permite explorar áreas culturales, la galería de
+ * imágenes y acceder a quizzes o lecciones.
+ *
+ * @param props - Callbacks de navegación descritos en {@link HomePageProps}.
+ * @returns La vista completa de inicio.
+ */
 export const HomePage: React.FC<HomePageProps> = ({ onSelectArea, onNavigate, onSelectQuiz }) => {
+  /** Usuario actual, usado para aislar el progreso guardado por usuario. */
   const { user } = useAuth();
+  /** Traducciones y idioma activo. */
   const { t, language } = useI18n();
+  /** Quiz destacado en el bloque de reto recomendado. */
   const [featuredQuiz, setFeaturedQuiz] = useState<Quiz | null>(null);
+  /** Número de pregunta (1-based) donde se quedó el quiz guardado, si existe. */
   const [savedQuestion, setSavedQuestion] = useState<number | null>(null);
+  /** Imagen de la galería abierta en el visor modal (o `null` si está cerrado). */
   const [selectedImage, setSelectedImage] = useState<GalleryItem | null>(null);
 
+  // Cierra el visor de la galería al pulsar Escape.
   useEffect(() => {
     if (!selectedImage) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -66,6 +107,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onSelectArea, onNavigate, on
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedImage]);
 
+  // Busca en localStorage un quiz en curso del usuario (o invitado) y lo carga.
+  // Si no hay progreso guardado, muestra el primer quiz disponible.
   useEffect(() => {
     const prefix = `ludika_quiz_progress_${user?.id || 'guest'}_`;
     const savedKey = Object.keys(localStorage).find((key) => key.startsWith(prefix));
@@ -76,6 +119,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onSelectArea, onNavigate, on
       saved = null;
     }
     if (saved?.quizId) {
+      // Hay un quiz a medias: se recupera y se marca la pregunta actual.
       api
         .getQuiz(saved.quizId)
         .then((quiz) => {
@@ -83,9 +127,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onSelectArea, onNavigate, on
           setSavedQuestion(saved!.currentIndex + 1);
         })
         .catch(() => {
+          // Si el quiz ya no existe, se recurre al primer quiz del listado.
           api.getQuizzes().then((res) => setFeaturedQuiz(res.data?.[0] || null));
         });
     } else {
+      // Sin progreso guardado: se destaca el primer quiz publicado.
       api
         .getQuizzes()
         .then((res) => setFeaturedQuiz(res.data?.[0] || null))
@@ -93,7 +139,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onSelectArea, onNavigate, on
     }
   }, [user?.id]);
 
-  const featuredVisual = featuredQuiz ? getCulturalVisual(featuredQuiz.area, featuredQuiz.id, language) : null;
+  /** Recurso visual (imagen, región, badge) asociado al quiz destacado. */
+  const localizedFeaturedQuiz = featuredQuiz ? localizeQuiz(featuredQuiz, language) : null;
+  const featuredVisual = localizedFeaturedQuiz
+    ? getCulturalVisual(localizedFeaturedQuiz.area, localizedFeaturedQuiz.id, language)
+    : null;
 
   return (
     <div className="space-y-12 pb-20">
@@ -160,7 +210,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onSelectArea, onNavigate, on
       </section>
 
       {/* Reto recomendado con foto mexicana + Quetzalcóatl */}
-      {featuredQuiz && featuredVisual && (
+      {localizedFeaturedQuiz && featuredVisual && (
         <section
           aria-label={t('home.aria.resume')}
           className="grid overflow-hidden rounded-2xl border border-ludika-line bg-ludika-soft shadow-sm md:grid-cols-[1.25fr_.75fr]"
@@ -174,11 +224,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onSelectArea, onNavigate, on
                 {featuredVisual.region}
               </span>
             </div>
-            <h2 className="mt-3 font-display text-2xl font-semibold text-ludika-night">{featuredQuiz.title}</h2>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-ludika-plum">{featuredQuiz.description}</p>
+            <h2 className="mt-3 font-display text-2xl font-semibold text-ludika-night">{localizedFeaturedQuiz.title}</h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-ludika-plum">{localizedFeaturedQuiz.description}</p>
             <div className="mt-5 flex flex-wrap items-center gap-4">
               <button
-                onClick={() => onSelectQuiz(featuredQuiz.id)}
+                onClick={() => onSelectQuiz(localizedFeaturedQuiz.id)}
                 className="inline-flex items-center gap-2 rounded-xl bg-ludika-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-ludika-plum transition active:scale-95"
               >
                 {savedQuestion ? t('home.featured.continue') : t('home.featured.start')} <ArrowRight className="h-4 w-4" />
@@ -187,11 +237,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onSelectArea, onNavigate, on
                 {savedQuestion
                   ? t('home.featured.questionOf', {
                       current: savedQuestion,
-                      total: featuredQuiz._count?.questions || featuredQuiz.questions?.length || '?',
+                      total: localizedFeaturedQuiz._count?.questions || localizedFeaturedQuiz.questions?.length || '?',
                     })
                   : t('home.featured.questions', {
-                      count: featuredQuiz._count?.questions || featuredQuiz.questions?.length || '—',
-                      difficulty: t(`difficulty.${featuredQuiz.difficulty}`),
+                      count: localizedFeaturedQuiz._count?.questions || localizedFeaturedQuiz.questions?.length || '—',
+                      difficulty: t(`difficulty.${localizedFeaturedQuiz.difficulty}`),
                     })}
               </span>
             </div>

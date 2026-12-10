@@ -1,5 +1,14 @@
 // src/app.module.ts — Módulo raíz de la aplicación
 
+/**
+ * @file Módulo raíz de la aplicación.
+ *
+ * Agrupa la configuración global de entorno, el módulo de Prisma y todos los
+ * módulos funcionales del dominio (auth, usuarios, categorías, lecciones,
+ * actividades, quizzes, preguntas, resultados, progreso e insignias). Además
+ * registra los guards globales de autenticación JWT y de roles (RBAC).
+ */
+
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -51,5 +60,13 @@ import { RolesGuard } from './common/guards/roles.guard';
     },
   ],
 })
+/**
+ * Módulo principal de la aplicación.
+ *
+ * - Importa `ConfigModule.forRoot` como global para exponer las variables de entorno.
+ * - Importa `PrismaModule` (global) y los módulos funcionales.
+ * - Registra `JwtAuthGuard` y `RolesGuard` como providers globales mediante
+ *   `APP_GUARD`, aplicándose a todos los endpoints.
+ */
 export class AppModule {}
 

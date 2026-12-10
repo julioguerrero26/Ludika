@@ -1,6 +1,14 @@
 // src/common/filters/http-exception.filter.ts
 // Filtro global de errores — devuelve respuestas consistentes y sin info sensible
 
+/**
+ * @file Filtro global de excepciones HTTP.
+ *
+ * Captura cualquier excepción no controlada y la transforma en una respuesta
+ * JSON uniforme (`statusCode`, `message`, `timestamp`, `path`), evitando
+ * exponer detalles internos al cliente.
+ */
+
 import {
   ArgumentsHost,
   Catch,
@@ -11,10 +19,24 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 
+/**
+ * Filtro global que normaliza todas las respuestas de error de la API.
+ *
+ * Para `HttpException` usa su código de estado y mensaje; para cualquier otro
+ * error responde `500` con un mensaje genérico y registra el stack en el log.
+ */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
+  /** Logger interno de NestJS para errores no manejados. */
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
+  /**
+   * Procesa una excepción y escribe la respuesta HTTP normalizada.
+   *
+   * @param exception - Excepción capturada (puede ser `HttpException` o cualquier `Error`).
+   * @param host - Contexto de la petición, usado para obtener request y response.
+   * @returns `void`; la respuesta se envía directamente con `response.json`.
+   */
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();

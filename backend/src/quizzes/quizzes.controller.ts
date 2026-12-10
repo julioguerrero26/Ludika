@@ -9,6 +9,7 @@ import { QuizzesService } from './quizzes.service';
 import { CreateQuizDto } from './dto/create-quiz.dto';
 import { UpdateQuizDto } from './dto/update-quiz.dto';
 import { SubmitQuizDto } from './dto/submit-quiz.dto';
+import { CheckAnswerDto } from './dto/check-answer.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -73,6 +74,16 @@ export class QuizzesController {
   @ApiOperation({ summary: 'Ver cuestionario con respuestas correctas (admin/maestro)' })
   findOneAdmin(@Param('id') id: string) {
     return this.quizzesService.findOne(id, true);
+  }
+
+  @Public()
+  @Post(':id/check-answer')
+  @ApiOperation({ summary: 'Verificar si una respuesta individual es correcta' })
+  checkAnswer(
+    @Param('id') id: string,
+    @Body() dto: CheckAnswerDto,
+  ) {
+    return this.quizzesService.checkAnswer(id, dto.questionId, dto.answerId);
   }
 
   @Post(':id/submit')

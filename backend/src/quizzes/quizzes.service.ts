@@ -112,6 +112,33 @@ export class QuizzesService {
     return quiz;
   }
 
+  // Verificar una respuesta individual al momento de contestar
+  async checkAnswer(quizId: string, questionId: string, answerId: string) {
+    const question = await this.prisma.question.findFirst({
+      where: { id: questionId, quizId },
+      include: { options: true },
+    });
+
+    if (!question) {
+      throw new NotFoundException('Pregunta no encontrada en este cuestionario');
+    }
+
+    const selectedOption = question.options.find((o) => o.id === answerId);
+    if (!selectedOption) {
+      throw new NotFoundException('Opción de respuesta no encontrada');
+    }
+
+    const correctOption = question.options.find((o) => o.isCorrect);
+
+    return {
+      questionId,
+      selectedAnswerId: answerId,
+      isCorrect: Boolean(selectedOption.isCorrect),
+      correctAnswerId: correctOption?.id ?? null,
+      explanation: question.explanation ?? null,
+    };
+  }
+
   // Enviar respuestas y calcular resultado
   async submitQuiz(quizId: string, userId: string, dto: SubmitQuizDto) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });

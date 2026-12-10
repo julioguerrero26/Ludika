@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/SettingsContext';
 import { getCulturalVisual, GrecaDivider } from '../components/MexicanMotifs';
 import { Quetzalcoatl } from '../components/Quetzalcoatl';
+import { localizeLesson } from '../i18n/contentTranslations';
 
 interface LessonsPageProps {
   selectedArea?: CulturalArea | null;
@@ -46,8 +47,13 @@ export const LessonsPage: React.FC<LessonsPageProps> = ({ selectedArea, onOpenAu
     }
   };
 
-  if (activeLesson) {
-    const visual = !activeLesson.isAdminOnly ? getCulturalVisual(activeLesson.area, activeLesson.id, language) : null;
+  const localizedLessons = lessons.map((lesson) => localizeLesson(lesson, language));
+  const localizedActiveLesson = activeLesson ? localizeLesson(activeLesson, language) : null;
+
+  if (localizedActiveLesson) {
+    const visual = !localizedActiveLesson.isAdminOnly
+      ? getCulturalVisual(localizedActiveLesson.area, localizedActiveLesson.id, language)
+      : null;
 
     return (
       <div className="max-w-3xl mx-auto py-6 space-y-6">
@@ -79,29 +85,29 @@ export const LessonsPage: React.FC<LessonsPageProps> = ({ selectedArea, onOpenAu
           <div className="p-6 sm:p-10 space-y-6">
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-ludika-rose text-ludika-plum border border-ludika-line">
-                {t(`area.${activeLesson.area}`)}
+                {t(`area.${localizedActiveLesson.area}`)}
               </span>
               <span className="text-xs text-slate-500 capitalize font-medium">
-                {t('lessons.level', { level: t(`difficulty.${activeLesson.difficulty}`) })}
+                {t('lessons.level', { level: t(`difficulty.${localizedActiveLesson.difficulty}`) })}
               </span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl font-bold text-ludika-night leading-tight font-display">
-              {activeLesson.title}
+              {localizedActiveLesson.title}
             </h1>
 
-            {activeLesson.summary && (
+            {localizedActiveLesson.summary && (
               <div className="p-4 bg-ludika-soft rounded-2xl border border-ludika-line text-xs sm:text-sm text-ludika-plum font-medium flex items-start gap-3">
                 <Quetzalcoatl className="w-10 shrink-0" animated={false} mood="wise" />
                 <div>
                   <span className="font-bold text-ludika-night block mb-0.5">{t('lessons.summaryTitle')}</span>
-                  {activeLesson.summary}
+                  {localizedActiveLesson.summary}
                 </div>
               </div>
             )}
 
             <div className="text-ludika-plum text-base sm:text-lg leading-8 whitespace-pre-line space-y-4">
-              {activeLesson.content}
+              {localizedActiveLesson.content}
             </div>
 
             {readSuccess && (
@@ -114,7 +120,7 @@ export const LessonsPage: React.FC<LessonsPageProps> = ({ selectedArea, onOpenAu
             <div className="pt-6 border-t border-ludika-line flex items-center justify-between gap-3">
               <span className="text-xs text-slate-500 font-medium">{t('lessons.readQuestion')}</span>
               <button
-                onClick={() => handleMarkAsRead(activeLesson.id)}
+                onClick={() => handleMarkAsRead(localizedActiveLesson.id)}
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-ludika-primary hover:bg-ludika-plum active:scale-95 text-white text-xs font-bold rounded-xl shadow-sm transition"
               >
                 <CheckCircle className="w-4 h-4 text-ludika-rose" />
@@ -209,7 +215,7 @@ export const LessonsPage: React.FC<LessonsPageProps> = ({ selectedArea, onOpenAu
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {lessons
+          {localizedLessons
             .filter((lesson) => `${lesson.title} ${lesson.summary || ''} ${lesson.area}`.toLowerCase().includes(search.toLowerCase()))
             .map((lesson) => {
               const visual = !lesson.isAdminOnly ? getCulturalVisual(lesson.area, lesson.id, language) : null;

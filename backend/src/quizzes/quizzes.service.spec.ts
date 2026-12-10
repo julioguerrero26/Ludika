@@ -123,6 +123,47 @@ describe('QuizzesService', () => {
       expect(res.summary.passed).toBe(true);
     });
 
+    it('Caja Blanca (Límite): debe marcar passed: true cuando el porcentaje es exactamente igual al passingScore', async () => {
+      const mockQuiz = {
+        id: 'quiz-boundary-50',
+        title: 'Historia - Frontera',
+        area: 'historia',
+        isPublished: true,
+        passingScore: 50, // Aprobación exacta en la frontera
+        questions: [
+          {
+            id: 'q-1',
+            points: 10,
+            options: [{ id: 'opt-1', isCorrect: true }, { id: 'opt-2', isCorrect: false }],
+          },
+          {
+            id: 'q-2',
+            points: 10,
+            options: [{ id: 'opt-3', isCorrect: true }, { id: 'opt-4', isCorrect: false }],
+          },
+        ],
+      };
+
+      prismaService.quiz.findUnique.mockResolvedValue(mockQuiz);
+      prismaService.result.create.mockImplementation((args: any) =>
+        Promise.resolve({ id: 'res-boundary', ...args.data }),
+      );
+      prismaService.progress.updateMany.mockResolvedValue({ count: 1 });
+
+      // 1 de 2 correctas = 50% (=== passingScore 50)
+      const submission = {
+        answers: [
+          { questionId: 'q-1', answerId: 'opt-1' },
+          { questionId: 'q-2', answerId: 'opt-4' },
+        ],
+      };
+
+      const res = await quizzesService.submitQuiz('quiz-boundary-50', 'user-1', submission);
+
+      expect(res.summary.percentage).toBe(50);
+      expect(res.summary.passed).toBe(true);
+    });
+
     it('Caja Blanca (Límite): debe marcar passed: false si el porcentaje está 1% abajo del passingScore', async () => {
       const mockQuiz = {
         id: 'quiz-2',
